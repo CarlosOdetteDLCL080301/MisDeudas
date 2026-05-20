@@ -17,6 +17,10 @@ SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 TELEGRAM_API = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
 
+@app.get("/")
+def home():
+    return {"mensaje": "¡El servidor del bot financiero está en línea!"}
+
 @app.post("/webhook")
 async def telegram_webhook(request: Request):
     data = await request.json() # Telegram nos manda el mensaje aquí
