@@ -4,10 +4,11 @@ from fastapi import FastAPI, Request
 from supabase import create_client, Client
 from dotenv import load_dotenv
 
+# En local leerá tu .env oculto; en Render usará las variables del panel
 load_dotenv()
 app = FastAPI()
 
-# Obtenemos las credenciales (Render las inyectará de forma segura)
+# Obtenemos las credenciales
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
@@ -15,7 +16,7 @@ SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 # Conectamos con Supabase y Telegram
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 TELEGRAM_API = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
-print(TELEGRAM_API)
+
 @app.post("/webhook")
 async def telegram_webhook(request: Request):
     data = await request.json() # Telegram nos manda el mensaje aquí
@@ -34,7 +35,9 @@ async def telegram_webhook(request: Request):
             
             try:
                 # 1. Guardamos el gasto extra en Supabase
+                # ATENCIÓN: Agregamos id_persona: 1 para cumplir con tu nueva BD
                 supabase.table("transacciones").insert({
+                    "id_persona": 1, 
                     "monto": monto, 
                     "concepto": concepto, 
                     "tipo": "Gasto Extra"
@@ -45,12 +48,11 @@ async def telegram_webhook(request: Request):
                 requests.post(TELEGRAM_API, json={"chat_id": chat_id, "text": mensaje_respuesta})
                 
             except Exception as e:
-                requests.post(TELEGRAM_API, json={"chat_id": chat_id, "text": f"Error al guardar: {e}"})
+                # Si falla (por ejemplo, si no existe el id_persona 1), te avisará en Telegram
+                requests.post(TELEGRAM_API, json={"chat_id": chat_id, "text": f"Error al guardar en BD: {e}"})
                 
         # LOGICA: Si manda el comando "Deudas"
         elif texto.lower() == "deudas":
-            # Aquí harías un supabase.table("deudas_a_meses").select("*").execute()
-            # Por ahora mandamos un texto de prueba:
             requests.post(TELEGRAM_API, json={"chat_id": chat_id, "text": "Aquí irá tu reporte de deudas."})
             
         else:
