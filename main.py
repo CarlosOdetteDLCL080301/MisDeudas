@@ -1,0 +1,59 @@
+import os
+import requests
+from fastapi import FastAPI, Request
+from supabase import create_client, Client
+from dotenv import load_dotenv
+
+load_dotenv()
+app = FastAPI()
+
+# Obtenemos las credenciales (Render las inyectará de forma segura)
+TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
+SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+
+# Conectamos con Supabase y Telegram
+supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+TELEGRAM_API = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+print(TELEGRAM_API)
+@app.post("/webhook")
+async def telegram_webhook(request: Request):
+    data = await request.json() # Telegram nos manda el mensaje aquí
+    
+    # Verificamos que sea un mensaje de texto válido
+    if "message" in data and "text" in data["message"]:
+        chat_id = data["message"]["chat"]["id"]
+        texto = data["message"]["text"].strip()
+        
+        # LOGICA: Si el mensaje empieza con un número (Ej. "36 desayuno")
+        partes = texto.split(" ", 1) # Separa el número del texto
+        
+        if partes[0].isdigit() and len(partes) > 1:
+            monto = float(partes[0])
+            concepto = partes[1]
+            
+            try:
+                # 1. Guardamos el gasto extra en Supabase
+                supabase.table("transacciones").insert({
+                    "monto": monto, 
+                    "concepto": concepto, 
+                    "tipo": "Gasto Extra"
+                }).execute()
+                
+                # 2. Le respondemos al usuario en Telegram
+                mensaje_respuesta = f"✅ Registrado: ${monto} en {concepto}."
+                requests.post(TELEGRAM_API, json={"chat_id": chat_id, "text": mensaje_respuesta})
+                
+            except Exception as e:
+                requests.post(TELEGRAM_API, json={"chat_id": chat_id, "text": f"Error al guardar: {e}"})
+                
+        # LOGICA: Si manda el comando "Deudas"
+        elif texto.lower() == "deudas":
+            # Aquí harías un supabase.table("deudas_a_meses").select("*").execute()
+            # Por ahora mandamos un texto de prueba:
+            requests.post(TELEGRAM_API, json={"chat_id": chat_id, "text": "Aquí irá tu reporte de deudas."})
+            
+        else:
+            requests.post(TELEGRAM_API, json={"chat_id": chat_id, "text": "No te entendí. Intenta mandar algo como '36 cena'."})
+
+    return {"status": "ok"}
