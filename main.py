@@ -3,6 +3,7 @@ import requests
 from fastapi import FastAPI, Request
 from supabase import create_client, Client
 from dotenv import load_dotenv
+from contextlib import asynccontextmanager
 
 # En local leerá tu .env oculto; en Render usará las variables del panel
 load_dotenv()
@@ -16,6 +17,20 @@ SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 # Conectamos con Supabase y Telegram
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 TELEGRAM_API = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+
+# --- NUEVO: Automatización del Webhook ---
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Render nos proporciona RENDER_EXTERNAL_URL automáticamente. 
+    # Si lo corres en tu computadora (local), usará el fallback.
+    host_url = os.getenv("RENDER_EXTERNAL_URL", "https://mi-bot-financiero-dsc9.onrender.com")
+    webhook_url = f"{host_url}/webhook"
+    
+    # El bot hace la petición por ti justo cuando despierta
+    requests.get(f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/setWebhook?url={webhook_url}")
+    
+    yield # Aquí el servidor se queda encendido trabajando
+# -----------------------------------------
 
 @app.get("/")
 def home():
